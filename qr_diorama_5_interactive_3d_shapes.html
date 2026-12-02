@@ -1,0 +1,2601 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Voxel QR Diorama — 5 Interactive 3D Shapes</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    :root {
+      --bg-page: #f6f2eb;
+      --surface: #ffffff;
+      --surface-soft: #efe9de;
+      --border: #e3dbcd;
+      --text-main: #2d2620;
+      --text-muted: #786d61;
+      --accent: #b85d2b;
+      --accent-soft: #f0dfd2;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100%;
+      background-color: var(--bg-page);
+      color: var(--text-main);
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      transition: background-color 0.55s ease;
+      overflow-x: hidden;
+    }
+
+    .app-shell {
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 16px 24px;
+      gap: 12px;
+    }
+
+    /* Shape selector bar */
+    .shape-bar {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
+      background: rgba(255, 255, 255, 0.76);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      padding: 6px;
+      border-radius: 18px;
+      box-shadow: 0 4px 18px rgba(45, 38, 32, 0.05);
+      max-width: 640px;
+      width: 100%;
+    }
+
+    .shape-btn {
+      flex: 1 1 auto;
+      min-width: 96px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 9px 13px;
+      border-radius: 13px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      white-space: nowrap;
+    }
+
+    .shape-btn:hover {
+      background: rgba(255, 255, 255, 0.85);
+      color: var(--text-main);
+    }
+
+    .shape-btn.active {
+      background: var(--accent-soft);
+      border-color: color-mix(in srgb, var(--accent) 32%, transparent);
+      color: var(--text-main);
+      box-shadow: 0 2px 8px rgba(45, 38, 32, 0.08);
+    }
+
+    .shape-btn svg {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+
+    /* 3D Stage */
+    .stage-wrap {
+      position: relative;
+      width: 100%;
+      max-width: 680px;
+      height: clamp(330px, 54vh, 510px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    #scene-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      touch-action: pan-y;
+    }
+
+    /* Floating hint pill */
+    .toggle-pill {
+      position: absolute;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 18px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.9);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: 0 6px 20px rgba(45, 38, 32, 0.08);
+      cursor: pointer;
+      transition: transform 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+      white-space: nowrap;
+      z-index: 5;
+    }
+
+    .toggle-pill:hover {
+      background: #ffffff;
+      color: var(--text-main);
+      transform: translateX(-50%) translateY(-1px);
+    }
+
+    .toggle-pill:active {
+      transform: translateX(-50%) scale(0.97);
+    }
+
+    .mode-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--accent);
+      transition: background-color 0.3s ease;
+    }
+
+    /* Control Deck */
+    .control-deck {
+      width: 100%;
+      max-width: 560px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 6;
+    }
+
+    .input-row {
+      display: flex;
+      align-items: stretch;
+      gap: 10px;
+      width: 100%;
+    }
+
+    .url-input-wrap {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      background: rgba(255, 255, 255, 0.92);
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      padding: 0 14px;
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+      box-shadow: 0 2px 10px rgba(45, 38, 32, 0.04);
+    }
+
+    .url-input-wrap:focus-within {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+    }
+
+    #qr-input {
+      width: 100%;
+      border: none;
+      outline: none;
+      background: transparent;
+      padding: 12px 0;
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-main);
+    }
+
+    #qr-input::placeholder {
+      color: #a69c90;
+    }
+
+    .export-btn {
+      width: 48px;
+      height: 48px;
+      flex-shrink: 0;
+      border: none;
+      border-radius: 14px;
+      background: var(--accent);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 34%, transparent);
+      transition: transform 0.18s ease, filter 0.18s ease, background-color 0.3s ease;
+    }
+
+    .export-btn:hover {
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+    }
+
+    .export-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* Seasons + Sound Row */
+    .season-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+    }
+
+    .season-group {
+      flex: 1;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 8px;
+    }
+
+    .season-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 11px 10px;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.65);
+      color: var(--text-muted);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.22s ease;
+    }
+
+    .season-btn:hover {
+      background: rgba(255, 255, 255, 0.92);
+      color: var(--text-main);
+    }
+
+    .season-btn.active {
+      background: var(--accent-soft);
+      border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+      color: var(--text-main);
+      font-weight: 600;
+      box-shadow: 0 2px 8px rgba(45, 38, 32, 0.06);
+    }
+
+    .sound-btn {
+      width: 44px;
+      height: 44px;
+      flex-shrink: 0;
+      border-radius: 13px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.7);
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .sound-btn:hover {
+      background: #ffffff;
+      color: var(--text-main);
+    }
+
+    .sound-btn.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+    }
+
+    /* Swatches row */
+    .swatch-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding-top: 2px;
+      min-height: 34px;
+    }
+
+    .swatch-btn {
+      width: 24px;
+      height: 24px;
+      border-radius: 999px;
+      border: 2.5px solid rgba(255, 255, 255, 0.9);
+      box-shadow: 0 2px 6px rgba(45, 38, 32, 0.16);
+      cursor: pointer;
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+      position: relative;
+    }
+
+    .swatch-btn:hover {
+      transform: scale(1.14);
+    }
+
+    .swatch-btn.active {
+      transform: scale(1.18);
+      box-shadow: 0 0 0 2.5px var(--text-main), 0 3px 10px rgba(45, 38, 32, 0.2);
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-18px);
+      opacity: 0;
+      pointer-events: none;
+      background: #2d2620;
+      color: #ffffff;
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      z-index: 50;
+    }
+
+    /* Embed / Locked Viewer Mode */
+    body.embed-mode {
+      overflow: hidden;
+    }
+    body.embed-mode .shape-bar,
+    body.embed-mode .control-deck {
+      display: none !important;
+    }
+    body.embed-mode .app-shell {
+      padding: 0;
+      gap: 0;
+      height: 100vh;
+      min-height: 100vh;
+      justify-content: center;
+    }
+    body.embed-mode .stage-wrap {
+      max-width: 100%;
+      width: 100%;
+      height: 100vh;
+    }
+    body.embed-mode .toggle-pill {
+      bottom: 14px;
+    }
+    body.embed-transparent {
+      background-color: transparent !important;
+    }
+
+    .exit-preview-btn {
+      display: none;
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      z-index: 60;
+      padding: 8px 14px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.92);
+      color: var(--text-main);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: 0 4px 14px rgba(45, 38, 32, 0.12);
+    }
+    body.preview-embed-active .exit-preview-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    /* Embed trigger button next to export */
+    .embed-btn {
+      height: 48px;
+      padding: 0 14px;
+      flex-shrink: 0;
+      border: 1.5px solid var(--border);
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.92);
+      color: var(--text-main);
+      font-size: 13px;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      cursor: pointer;
+      box-shadow: 0 2px 10px rgba(45, 38, 32, 0.04);
+      transition: transform 0.18s ease, border-color 0.2s ease, background-color 0.2s ease;
+    }
+    .embed-btn:hover {
+      background: #ffffff;
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+    .embed-btn:active {
+      transform: scale(0.96);
+    }
+
+    /* In-page Embed Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(29, 24, 20, 0.48);
+      backdrop-filter: blur(4px);
+      -webkit-backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 80;
+    }
+    .modal-backdrop.open {
+      display: flex;
+    }
+    .embed-modal {
+      width: 100%;
+      max-width: 520px;
+      max-height: 90vh;
+      overflow-y: auto;
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 20px;
+      box-shadow: 0 24px 60px rgba(29, 24, 20, 0.22);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .modal-title {
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--text-main);
+      margin: 0;
+    }
+    .modal-sub {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin: 2px 0 0;
+    }
+    .modal-close {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #faf7f2;
+      color: var(--text-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+    .modal-close:hover {
+      color: var(--text-main);
+      background: #f0e9de;
+    }
+    .embed-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      background: #f4efe7;
+      padding: 4px;
+      border-radius: 12px;
+    }
+    .embed-tab {
+      border: none;
+      border-radius: 9px;
+      padding: 8px 10px;
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      background: transparent;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .embed-tab.active {
+      background: #ffffff;
+      color: var(--text-main);
+      box-shadow: 0 2px 6px rgba(45, 38, 32, 0.08);
+    }
+    .embed-fields {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+    .embed-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .embed-field.full {
+      grid-column: 1 / -1;
+    }
+    .embed-field label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+    .embed-field input[type="text"] {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      font-size: 13px;
+      color: var(--text-main);
+      outline: none;
+    }
+    .embed-field input[type="text"]:focus {
+      border-color: var(--accent);
+    }
+    .embed-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-main);
+      cursor: pointer;
+      user-select: none;
+    }
+    .embed-code-box {
+      width: 100%;
+      height: 112px;
+      padding: 11px 12px;
+      border-radius: 12px;
+      border: 1.5px solid var(--border);
+      background: #faf8f4;
+      color: #2d2620;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11.5px;
+      line-height: 1.45;
+      resize: none;
+      outline: none;
+    }
+    .modal-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .modal-btn-primary {
+      flex: 1 1 160px;
+      padding: 11px 14px;
+      border: none;
+      border-radius: 12px;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: filter 0.18s ease;
+    }
+    .modal-btn-primary:hover {
+      filter: brightness(1.06);
+    }
+    .modal-btn-secondary {
+      flex: 1 1 120px;
+      padding: 11px 12px;
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      background: #ffffff;
+      color: var(--text-main);
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .modal-btn-secondary:hover {
+      background: #faf7f2;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (max-width: 520px) {
+      .shape-btn {
+        min-width: 0;
+        padding: 8px 10px;
+        font-size: 12px;
+      }
+      .season-group {
+        grid-template-columns: repeat(2, 1fr);
+      }
+      .stage-wrap {
+        height: clamp(295px, 48vh, 400px);
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <button type="button" class="exit-preview-btn" id="exit-preview-btn">✕ Exit Embed Preview</button>
+
+  <main class="app-shell">
+    <!-- 5 Shapes Selector -->
+    <nav class="shape-bar" aria-label="Choose 3D Shape" id="shape-bar">
+      <button type="button" class="shape-btn active" data-shape="tree" aria-pressed="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-7"/><path d="M12 3L5 12h4l-3 5h12l-3-5h4L12 3z"/></svg>
+        <span>Tree</span>
+      </button>
+      <button type="button" class="shape-btn" data-shape="pagoda" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v3"/><path d="M6 8h12l-6-3-6 3z"/><path d="M4 14h16l-2-3H6l-2 3z"/><path d="M3 20h18l-2-3H5l-2 3z"/><path d="M8 14v3M16 14v3M9 8v3M15 8v3"/></svg>
+        <span>Pagoda</span>
+      </button>
+      <button type="button" class="shape-btn" data-shape="castle" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V9h3V5h2v4h6V5h2v4h3v12H4z"/><path d="M9 21v-5a3 3 0 0 1 6 0v5"/></svg>
+        <span>Castle</span>
+      </button>
+      <button type="button" class="shape-btn" data-shape="lighthouse" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21l1.5-11h3L15 21H9z"/><path d="M8 10h8"/><path d="M10 10V6l2-2 2 2v4"/><path d="M6 21h12"/><path d="M18 7l3-1M6 7L3 6"/></svg>
+        <span>Lighthouse</span>
+      </button>
+      <button type="button" class="shape-btn" data-shape="cactus" aria-pressed="false">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V5a2 2 0 0 0-4 0v16"/><path d="M8 13H6a2 2 0 0 1-2-2V9"/><path d="M12 11h2a2 2 0 0 0 2-2V7"/><path d="M6 21h10"/></svg>
+        <span>Cactus</span>
+      </button>
+    </nav>
+
+    <!-- 3D Isometric / QR Stage -->
+    <section class="stage-wrap" id="stage-wrap" aria-label="Interactive 3D Voxel QR Diorama">
+      <canvas id="scene-canvas"></canvas>
+      <button type="button" class="toggle-pill" id="toggle-pill">
+        <span class="mode-dot" id="mode-dot"></span>
+        <span id="toggle-label">Tap the tree to see QR code</span>
+      </button>
+    </section>
+
+    <!-- Bottom Controls -->
+    <section class="control-deck" aria-label="QR Code Controls">
+      <div class="input-row">
+        <div class="url-input-wrap">
+          <input
+            type="text"
+            id="qr-input"
+            value="https://gemini.google.com"
+            placeholder="Enter any URL or text..."
+            maxlength="105"
+            aria-label="URL or text to encode in QR code"
+          />
+        </div>
+        <button type="button" class="embed-btn" id="embed-btn" title="Generate Embed Iframe" aria-label="Generate Embed Iframe">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="16 18 22 12 16 6"/>
+            <polyline points="8 6 2 12 8 18"/>
+          </svg>
+          <span>Embed</span>
+        </button>
+        <button type="button" class="export-btn" id="export-btn" title="Download PNG" aria-label="Download PNG">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="season-row">
+        <div class="season-group" id="season-group" role="group" aria-label="Theme">
+          <button type="button" class="season-btn" data-season="spring">
+            <span>🌸</span><span>Spring</span>
+          </button>
+          <button type="button" class="season-btn" data-season="summer">
+            <span>☀️</span><span>Summer</span>
+          </button>
+          <button type="button" class="season-btn active" data-season="autumn">
+            <span>🍂</span><span>Autumn</span>
+          </button>
+          <button type="button" class="season-btn" data-season="winter">
+            <span>❄️</span><span>Winter</span>
+          </button>
+        </div>
+        <button type="button" class="sound-btn" id="sound-btn" title="Toggle Sound" aria-label="Toggle Sound" aria-pressed="false">
+          <svg id="sound-icon-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <line x1="23" y1="9" x2="17" y2="15"/>
+            <line x1="17" y1="9" x2="23" y2="15"/>
+          </svg>
+          <svg id="sound-icon-on" style="display:none;" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/>
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07"/>
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Accent Color Swatches -->
+      <div class="swatch-row" id="swatch-row" role="group" aria-label="Color Palette"></div>
+    </section>
+  </main>
+
+  <!-- Embed Iframe Generator Modal -->
+  <div class="modal-backdrop" id="embed-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="embed-modal-title">
+    <div class="embed-modal">
+      <div class="modal-header">
+        <div>
+          <h2 class="modal-title" id="embed-modal-title">Embed Locked Interactive QR</h2>
+          <p class="modal-sub">Viewers can spin the 3D shape and tap to scan—all editor controls stay hidden.</p>
+        </div>
+        <button type="button" class="modal-close" id="embed-modal-close" aria-label="Close modal">✕</button>
+      </div>
+
+      <div class="embed-tabs" role="tablist">
+        <button type="button" class="embed-tab active" data-embed-tab="standalone" role="tab" aria-selected="true">Standalone (No Hosting)</button>
+        <button type="button" class="embed-tab" data-embed-tab="hosted" role="tab" aria-selected="false">Hosted URL Iframe</button>
+      </div>
+
+      <div class="embed-fields">
+        <div class="embed-field full" id="hosted-url-field" style="display:none;">
+          <label for="embed-base-url">Your Hosted Page URL (e.g. Netlify / GitHub Pages)</label>
+          <input type="text" id="embed-base-url" placeholder="https://your-site.netlify.app/index.html" />
+        </div>
+        <div class="embed-field">
+          <label for="embed-width">Width (px or %)</label>
+          <input type="text" id="embed-width" value="420" />
+        </div>
+        <div class="embed-field">
+          <label for="embed-height">Height (px)</label>
+          <input type="text" id="embed-height" value="460" />
+        </div>
+      </div>
+
+      <label class="embed-check">
+        <input type="checkbox" id="embed-transparent" />
+        <span>Transparent background (blends into any page)</span>
+      </label>
+
+      <textarea class="embed-code-box" id="embed-code-box" readonly aria-label="Generated iframe HTML code"></textarea>
+
+      <div class="modal-actions">
+        <button type="button" class="modal-btn-primary" id="copy-iframe-btn">Copy &lt;iframe&gt; Code</button>
+        <button type="button" class="modal-btn-secondary" id="copy-link-btn" style="display:none;">Copy Locked Link</button>
+        <button type="button" class="modal-btn-secondary" id="preview-embed-btn">Preview Locked View</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* =========================================================================
+       1. PURE-JS ISO/IEC 18004 QR CODE ENCODER (Byte Mode, EC Level M, V1–V7)
+       ========================================================================= */
+    const QREncoder = (() => {
+      const EXP = new Uint8Array(512);
+      const LOG = new Uint8Array(256);
+      let v = 1;
+      for (let i = 0; i < 255; i++) {
+        EXP[i] = v;
+        LOG[v] = i;
+        v <<= 1;
+        if (v & 0x100) v ^= 0x11d;
+      }
+      for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+
+      function gfMul(a, b) {
+        return a === 0 || b === 0 ? 0 : EXP[LOG[a] + LOG[b]];
+      }
+
+      function rsGenPoly(ecLen) {
+        let poly = [1];
+        for (let i = 0; i < ecLen; i++) {
+          const next = new Array(poly.length + 1).fill(0);
+          for (let j = 0; j < poly.length; j++) {
+            next[j] ^= poly[j];
+            next[j + 1] ^= gfMul(poly[j], EXP[i]);
+          }
+          poly = next;
+        }
+        return poly;
+      }
+
+      function rsCompute(data, ecLen) {
+        const gen = rsGenPoly(ecLen);
+        const rem = new Uint8Array(ecLen);
+        for (let i = 0; i < data.length; i++) {
+          const factor = data[i] ^ rem[0];
+          for (let j = 0; j < ecLen - 1; j++) rem[j] = rem[j + 1];
+          rem[ecLen - 1] = 0;
+          if (factor !== 0) {
+            for (let j = 0; j < ecLen; j++) {
+              rem[j] ^= gfMul(gen[j + 1], factor);
+            }
+          }
+        }
+        return Array.from(rem);
+      }
+
+      const VERSIONS = [
+        { v: 1, size: 21, dataBytes: 16, blocks: 1, bData: 16, ec: 10, align: [] },
+        { v: 2, size: 25, dataBytes: 28, blocks: 1, bData: 28, ec: 16, align: [6, 18] },
+        { v: 3, size: 29, dataBytes: 44, blocks: 1, bData: 44, ec: 26, align: [6, 22] },
+        { v: 4, size: 33, dataBytes: 64, blocks: 2, bData: 32, ec: 18, align: [6, 26] },
+        { v: 5, size: 37, dataBytes: 86, blocks: 2, bData: 43, ec: 24, align: [6, 30] },
+        { v: 6, size: 41, dataBytes: 108, blocks: 4, bData: 27, ec: 16, align: [6, 34] },
+        { v: 7, size: 45, dataBytes: 124, blocks: 4, bData: 31, ec: 18, align: [6, 22, 38] },
+      ];
+
+      const FORMAT_BITS_M = [
+        0x5412, 0x5125, 0x5e7c, 0x5b4b, 0x45f9, 0x40ce, 0x4f97, 0x4aa0
+      ];
+      const VERSION_INFO_7 = 0x07c94;
+
+      function utf8Bytes(str) {
+        const out = [];
+        for (let i = 0; i < str.length; i++) {
+          let c = str.charCodeAt(i);
+          if (c < 0x80) out.push(c);
+          else if (c < 0x800) {
+            out.push(0xc0 | (c >> 6), 0x80 | (c & 0x3f));
+          } else {
+            out.push(0xe0 | (c >> 12), 0x80 | ((c >> 6) & 0x3f), 0x80 | (c & 0x3f));
+          }
+        }
+        return out;
+      }
+
+      function encode(text) {
+        const raw = utf8Bytes(text || "https://gemini.google.com");
+        let spec = VERSIONS[VERSIONS.length - 1];
+        for (const s of VERSIONS) {
+          if (raw.length + 2 <= s.dataBytes) {
+            spec = s;
+            break;
+          }
+        }
+        const bytes = raw.slice(0, spec.dataBytes - 2);
+
+        const bits = [];
+        const pushBits = (val, len) => {
+          for (let i = len - 1; i >= 0; i--) bits.push((val >> i) & 1);
+        };
+        pushBits(0b0100, 4);
+        pushBits(bytes.length, 8);
+        for (const b of bytes) pushBits(b, 8);
+        const maxBits = spec.dataBytes * 8;
+        pushBits(0, Math.min(4, maxBits - bits.length));
+        while (bits.length % 8 !== 0) bits.push(0);
+
+        const codewords = [];
+        for (let i = 0; i < bits.length; i += 8) {
+          let byte = 0;
+          for (let j = 0; j < 8; j++) byte = (byte << 1) | bits[i + j];
+          codewords.push(byte);
+        }
+        const padBytes = [0xec, 0x11];
+        let pIdx = 0;
+        while (codewords.length < spec.dataBytes) {
+          codewords.push(padBytes[pIdx++ & 1]);
+        }
+
+        const dataBlocks = [];
+        const ecBlocks = [];
+        for (let b = 0; b < spec.blocks; b++) {
+          const slice = codewords.slice(b * spec.bData, (b + 1) * spec.bData);
+          dataBlocks.push(slice);
+          ecBlocks.push(rsCompute(slice, spec.ec));
+        }
+
+        const finalBytes = [];
+        for (let i = 0; i < spec.bData; i++) {
+          for (let b = 0; b < spec.blocks; b++) finalBytes.push(dataBlocks[b][i]);
+        }
+        for (let i = 0; i < spec.ec; i++) {
+          for (let b = 0; b < spec.blocks; b++) finalBytes.push(ecBlocks[b][i]);
+        }
+
+        const N = spec.size;
+        const grid = Array.from({ length: N }, () => new Int8Array(N).fill(-1));
+        const isFunc = Array.from({ length: N }, () => new Uint8Array(N));
+
+        const setFunc = (r, c, val) => {
+          if (r >= 0 && r < N && c >= 0 && c < N) {
+            grid[r][c] = val ? 1 : 0;
+            isFunc[r][c] = 1;
+          }
+        };
+
+        const placeFinder = (tr, tc) => {
+          for (let dr = -1; dr <= 7; dr++) {
+            for (let dc = -1; dc <= 7; dc++) {
+              const r = tr + dr;
+              const c = tc + dc;
+              if (r < 0 || r >= N || c < 0 || c >= N) continue;
+              const inOuter = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+              const onBorder = dr === 0 || dr === 6 || dc === 0 || dc === 6;
+              const inCore = dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4;
+              setFunc(r, c, inOuter && (onBorder || inCore));
+            }
+          }
+        };
+        placeFinder(0, 0);
+        placeFinder(0, N - 7);
+        placeFinder(N - 7, 0);
+
+        for (let i = 8; i < N - 8; i++) {
+          setFunc(6, i, i % 2 === 0);
+          setFunc(i, 6, i % 2 === 0);
+        }
+
+        for (const ar of spec.align) {
+          for (const ac of spec.align) {
+            if (isFunc[ar][ac]) continue;
+            for (let dr = -2; dr <= 2; dr++) {
+              for (let dc = -2; dc <= 2; dc++) {
+                const dark = Math.max(Math.abs(dr), Math.abs(dc)) !== 1;
+                setFunc(ar + dr, ac + dc, dark);
+              }
+            }
+          }
+        }
+
+        for (let i = 0; i <= 8; i++) {
+          if (i !== 6) {
+            setFunc(8, i, 0);
+            setFunc(i, 8, 0);
+          }
+        }
+        for (let i = N - 8; i < N; i++) {
+          setFunc(8, i, 0);
+          setFunc(i, 8, 0);
+        }
+        setFunc(N - 8, 8, 1);
+
+        if (spec.v >= 7) {
+          for (let i = 0; i < 18; i++) {
+            const bit = (VERSION_INFO_7 >> i) & 1;
+            const r = Math.floor(i / 3);
+            const c = N - 11 + (i % 3);
+            setFunc(r, c, bit);
+            setFunc(c, r, bit);
+          }
+        }
+
+        let bitIdx = 0;
+        const totalBits = finalBytes.length * 8;
+        let up = true;
+        for (let col = N - 1; col >= 1; col -= 2) {
+          if (col === 6) col--;
+          for (let step = 0; step < N; step++) {
+            const r = up ? N - 1 - step : step;
+            for (let dx = 0; dx < 2; dx++) {
+              const c = col - dx;
+              if (isFunc[r][c]) continue;
+              let bit = 0;
+              if (bitIdx < totalBits) {
+                bit = (finalBytes[bitIdx >> 3] >> (7 - (bitIdx & 7))) & 1;
+              }
+              grid[r][c] = bit;
+              bitIdx++;
+            }
+          }
+          up = !up;
+        }
+
+        const maskFn = [
+          (r, c) => (r + c) % 2 === 0,
+          (r, c) => r % 2 === 0,
+          (r, c) => c % 3 === 0,
+          (r, c) => (r + c) % 3 === 0,
+          (r, c) => (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0,
+          (r, c) => ((r * c) % 2) + ((r * c) % 3) === 0,
+          (r, c) => (((r * c) % 2) + ((r * c) % 3)) % 2 === 0,
+          (r, c) => (((r + c) % 2) + ((r * c) % 3)) % 2 === 0,
+        ];
+
+        const applyFormat = (mGrid, mIdx) => {
+          const fmt = FORMAT_BITS_M[mIdx];
+          const getB = (i) => (fmt >> (14 - i)) & 1;
+          const coords1 = [
+            [8, 0], [8, 1], [8, 2], [8, 3], [8, 4], [8, 5], [8, 7], [8, 8],
+            [7, 8], [5, 8], [4, 8], [3, 8], [2, 8], [1, 8], [0, 8]
+          ];
+          const coords2 = [
+            [N - 1, 8], [N - 2, 8], [N - 3, 8], [N - 4, 8], [N - 5, 8], [N - 6, 8], [N - 7, 8],
+            [8, N - 8], [8, N - 7], [8, N - 6], [8, N - 5], [8, N - 4], [8, N - 3], [8, N - 2], [8, N - 1]
+          ];
+          for (let i = 0; i < 15; i++) {
+            const b = getB(i);
+            mGrid[coords1[i][0]][coords1[i][1]] = b;
+            mGrid[coords2[i][0]][coords2[i][1]] = b;
+          }
+        };
+
+        const scorePenalty = (mGrid) => {
+          let pen = 0;
+          for (let r = 0; r < N; r++) {
+            let run = 1;
+            for (let c = 1; c < N; c++) {
+              if (mGrid[r][c] === mGrid[r][c - 1]) {
+                run++;
+                if (run === 5) pen += 3;
+                else if (run > 5) pen += 1;
+              } else run = 1;
+            }
+          }
+          for (let c = 0; c < N; c++) {
+            let run = 1;
+            for (let r = 1; r < N; r++) {
+              if (mGrid[r][c] === mGrid[r - 1][c]) {
+                run++;
+                if (run === 5) pen += 3;
+                else if (run > 5) pen += 1;
+              } else run = 1;
+            }
+          }
+          for (let r = 0; r < N - 1; r++) {
+            for (let c = 0; c < N - 1; c++) {
+              const b = mGrid[r][c];
+              if (b === mGrid[r][c + 1] && b === mGrid[r + 1][c] && b === mGrid[r + 1][c + 1]) pen += 3;
+            }
+          }
+          let dark = 0;
+          for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) if (mGrid[r][c]) dark++;
+          const pct = (dark * 100) / (N * N);
+          pen += Math.floor(Math.abs(pct - 50) / 5) * 10;
+          return pen;
+        };
+
+        let bestGrid = null;
+        let bestScore = Infinity;
+        for (let m = 0; m < 8; m++) {
+          const cand = grid.map((row) => new Int8Array(row));
+          for (let r = 0; r < N; r++) {
+            for (let c = 0; c < N; c++) {
+              if (!isFunc[r][c] && maskFn[m](r, c)) {
+                cand[r][c] ^= 1;
+              }
+            }
+          }
+          applyFormat(cand, m);
+          const sc = scorePenalty(cand);
+          if (sc < bestScore) {
+            bestScore = sc;
+            bestGrid = cand;
+          }
+        }
+
+        const isFinderCell = (r, c) =>
+          (r < 7 && c < 7) || (r < 7 && c >= N - 7) || (r >= N - 7 && c < 7);
+
+        return {
+          size: N,
+          matrix: bestGrid,
+          isDark: (r, c) => bestGrid[r][c] === 1,
+          isFinder: isFinderCell
+        };
+      }
+
+      return { encode };
+    })();
+
+    /* =========================================================================
+       2. THEMES, PALETTES & SHAPE METADATA
+       ========================================================================= */
+    const SHAPES = {
+      tree:       { label: "tree",       name: "Tree" },
+      pagoda:     { label: "pagoda",     name: "Pagoda" },
+      castle:     { label: "castle",     name: "Castle" },
+      lighthouse: { label: "lighthouse", name: "Lighthouse" },
+      cactus:     { label: "cactus",     name: "Cactus" }
+    };
+
+    const SEASONS = {
+      spring: {
+        bg: "#f7f3ee",
+        accent: "#d95b7a",
+        accentSoft: "#f7dce3",
+        tileLight: "#f4efe7",
+        tileAlt: "#eae3d8",
+        finderMain: "#559438",
+        finderDark: "#3c7025",
+        wood: "#6e472c",
+        woodLight: "#946443",
+        stone: "#72787e",
+        stoneLight: "#9aa0a6",
+        water: "#52a8c9",
+        particleColor: "#ff9eb5",
+        particleType: "petals",
+        swatches: [
+          { name: "Sakura",   primary: "#d95b7a", secondary: "#f294ab", dark: "#a33652", bg: "#f7f3ee" },
+          { name: "Wisteria", primary: "#8e54c7", secondary: "#ba8ce8", dark: "#613094", bg: "#f5f2f8" },
+          { name: "Coral",    primary: "#d94f3d", secondary: "#f28172", dark: "#9e2d1f", bg: "#f8f3ef" },
+          { name: "Marigold", primary: "#c98a1c", secondary: "#ebb94b", dark: "#8f5c0a", bg: "#f8f5ec" },
+          { name: "Sky",      primary: "#2e86c1", secondary: "#63b2e6", dark: "#1a5a85", bg: "#f0f5f8" }
+        ]
+      },
+      summer: {
+        bg: "#f3f6f0",
+        accent: "#2d7d46",
+        accentSoft: "#d7ecdc",
+        tileLight: "#f2f1ea",
+        tileAlt: "#e6e5db",
+        finderMain: "#2f7845",
+        finderDark: "#1d542e",
+        wood: "#664026",
+        woodLight: "#875938",
+        stone: "#636e69",
+        stoneLight: "#8e9994",
+        water: "#2d9cdb",
+        particleColor: "#b8e06c",
+        particleType: "fireflies",
+        swatches: [
+          { name: "Emerald",  primary: "#2d7d46", secondary: "#54b06e", dark: "#1b542e", bg: "#f3f6f0" },
+          { name: "Teal",     primary: "#1e7c78", secondary: "#42ada7", dark: "#115451", bg: "#eff6f5" },
+          { name: "Citrus",   primary: "#6c8c1f", secondary: "#9ec23e", dark: "#465e0e", bg: "#f5f6ee" },
+          { name: "Ocean",    primary: "#25639e", secondary: "#4e92cf", dark: "#153f69", bg: "#eff4f8" },
+          { name: "Hibiscus", primary: "#c9445b", secondary: "#eb7388", dark: "#912639", bg: "#f8f1f3" }
+        ]
+      },
+      autumn: {
+        bg: "#f6f2eb",
+        accent: "#b85d2b",
+        accentSoft: "#f0dfd2",
+        tileLight: "#f2ede4",
+        tileAlt: "#e5ded2",
+        finderMain: "#997822",
+        finderDark: "#6e5312",
+        wood: "#5c361f",
+        woodLight: "#7d4e30",
+        stone: "#706760",
+        stoneLight: "#968d85",
+        water: "#3d8299",
+        particleColor: "#e68a35",
+        particleType: "rain",
+        swatches: [
+          { name: "Maple",    primary: "#b85223", secondary: "#e68c39", dark: "#80310f", bg: "#f6f2eb" },
+          { name: "Amber",    primary: "#b87414", secondary: "#e8a838", dark: "#824e07", bg: "#f7f3ea" },
+          { name: "Crimson",  primary: "#a62c2b", secondary: "#db5a53", dark: "#701716", bg: "#f7f0ee" },
+          { name: "Chestnut", primary: "#7d4928", secondary: "#b07246", dark: "#4f2b14", bg: "#f5f1ec" },
+          { name: "Plum",     primary: "#7a365c", secondary: "#b05c8a", dark: "#4f1d39", bg: "#f6f0f4" }
+        ]
+      },
+      winter: {
+        bg: "#eef3f7",
+        accent: "#366899",
+        accentSoft: "#d8e6f2",
+        tileLight: "#f5f7fa",
+        tileAlt: "#e6ecf2",
+        finderMain: "#325b82",
+        finderDark: "#1d3b57",
+        wood: "#4f3b2e",
+        woodLight: "#705746",
+        stone: "#5f6e7d",
+        stoneLight: "#8b9bad",
+        water: "#4a8eb8",
+        particleColor: "#ffffff",
+        particleType: "snow",
+        swatches: [
+          { name: "Glacier",  primary: "#2e6b9e", secondary: "#5e9cd1", dark: "#1a466b", bg: "#eef3f7" },
+          { name: "Frost",    primary: "#4a6382", secondary: "#7896b8", dark: "#2e4159", bg: "#f0f3f7" },
+          { name: "Pine",     primary: "#245c4f", secondary: "#428a79", dark: "#133b32", bg: "#edf4f2" },
+          { name: "Berry",    primary: "#9e2e49", secondary: "#cf5975", dark: "#69182b", bg: "#f5eff1" },
+          { name: "Twilight", primary: "#4c4687", secondary: "#7871bd", dark: "#2e2959", bg: "#f0eff6" }
+        ]
+      }
+    };
+
+    /* =========================================================================
+       3. WEB AUDIO SYNTH (Gentle Marimba / Pluck Feedback)
+       ========================================================================= */
+    const SoundFX = (() => {
+      let ctx = null;
+      let enabled = false;
+
+      function ensureCtx() {
+        if (!ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) ctx = new AC();
+        }
+        if (ctx && ctx.state === "suspended") ctx.resume();
+      }
+
+      function playTone(freq, delay = 0, duration = 0.22, gainVal = 0.08) {
+        if (!enabled) return;
+        ensureCtx();
+        if (!ctx) return;
+        const now = ctx.currentTime + delay;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(gainVal, now + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      return {
+        toggle() {
+          enabled = !enabled;
+          if (enabled) {
+            playTone(523.25, 0, 0.18, 0.07);
+            playTone(659.25, 0.07, 0.22, 0.07);
+          }
+          return enabled;
+        },
+        morph(toQR) {
+          if (toQR) {
+            playTone(440, 0, 0.16, 0.06);
+            playTone(587.33, 0.06, 0.22, 0.06);
+          } else {
+            playTone(587.33, 0, 0.16, 0.06);
+            playTone(440, 0.06, 0.22, 0.06);
+          }
+        },
+        click() {
+          playTone(523.25, 0, 0.14, 0.05);
+        },
+        isEnabled: () => enabled
+      };
+    })();
+
+    /* =========================================================================
+       4. APP STATE
+       ========================================================================= */
+    const state = {
+      shape: "tree",
+      season: "autumn",
+      swatchIdx: 0,
+      text: "https://gemini.google.com",
+      isQRMode: false,
+      morphT: 0,
+      targetMorphT: 0,
+      buildAnim: 0,
+      dragYaw: 0,
+      targetDragYaw: 0,
+      qr: null
+    };
+
+    /* =========================================================================
+       5. THREE.JS SCENE & HIGH-DETAIL VOXEL DIORAMA ENGINE
+       ========================================================================= */
+    const canvas = document.getElementById("scene-canvas");
+    const stageWrap = document.getElementById("stage-wrap");
+
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: true,
+      preserveDrawingBuffer: true
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.OrthographicCamera(-18, 18, 18, -18, 0.1, 240);
+
+    // Rich 3-point studio lighting for miniature diorama feel
+    const hemiLight = new THREE.HemisphereLight(0xfffbf5, 0xcfc4b4, 0.78);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xfff5e4, 0.85);
+    dirLight.position.set(24, 42, 20);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 2048;
+    dirLight.shadow.mapSize.height = 2048;
+    dirLight.shadow.camera.near = 5;
+    dirLight.shadow.camera.far = 120;
+    dirLight.shadow.camera.left = -26;
+    dirLight.shadow.camera.right = 26;
+    dirLight.shadow.camera.top = 26;
+    dirLight.shadow.camera.bottom = -26;
+    dirLight.shadow.bias = -0.0008;
+    scene.add(dirLight);
+
+    const rimLight = new THREE.DirectionalLight(0xdbeafe, 0.28);
+    rimLight.position.set(-22, 18, -20);
+    scene.add(rimLight);
+
+    // Flat top-down illumination for crisp QR readability
+    const qrAmbient = new THREE.AmbientLight(0xffffff, 0.0);
+    scene.add(qrAmbient);
+
+    const dioramaRoot = new THREE.Group();
+    scene.add(dioramaRoot);
+
+    // Layer 1: QR-strict voxel grid (always stays aligned to QR modules!)
+    const voxelGroup = new THREE.Group();
+    dioramaRoot.add(voxelGroup);
+
+    // Layer 2: Rich 3D sculptural architecture, glow windows, flags, boats, branches
+    // Smoothly retracts & fades out during morphT -> 1 so QR scan is 100% pure!
+    const detailGroup = new THREE.Group();
+    dioramaRoot.add(detailGroup);
+
+    // Layer 3: Ambient seasonal particles
+    const particleGroup = new THREE.Group();
+    dioramaRoot.add(particleGroup);
+
+    const unitBoxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const beaconConeGeo = new THREE.ConeGeometry(4.4, 13, 18, 1, true);
+
+    let particlesData = [];
+    let beaconRig = null;
+    let animatedFlags = [];
+    let smokePuffs = [];
+    let sailboatObj = null;
+    let animatedVoxelMeshes = [];
+
+    function hash2(r, c, seed = 0) {
+      let n = Math.sin(r * 127.1 + c * 311.7 + seed * 74.7) * 43758.5453;
+      return n - Math.floor(n);
+    }
+
+    function hexToColor(hex) {
+      return new THREE.Color(hex);
+    }
+
+    function shadeColor(hexOrColor, deltaL, deltaS = 0) {
+      const c = hexOrColor instanceof THREE.Color ? hexOrColor.clone() : new THREE.Color(hexOrColor);
+      const hsl = { h: 0, s: 0, l: 0 };
+      c.getHSL(hsl);
+      c.setHSL(
+        hsl.h,
+        Math.max(0, Math.min(1, hsl.s + deltaS)),
+        Math.max(0.06, Math.min(0.96, hsl.l + deltaL))
+      );
+      return c;
+    }
+
+    function clearGroup(grp) {
+      while (grp.children.length > 0) {
+        const obj = grp.children[0];
+        grp.remove(obj);
+        obj.traverse((child) => {
+          if (child.material) {
+            if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+            else child.material.dispose();
+          }
+          if (child.geometry && child.geometry !== unitBoxGeo && child.geometry !== beaconConeGeo) {
+            child.geometry.dispose();
+          }
+        });
+      }
+    }
+
+    /* =========================================================================
+       HELPER: BUILD INSTANCED VOXEL BATCH
+       ========================================================================= */
+    function createInstancedBatch(list, parent, emissive = false) {
+      if (!list.length) return null;
+      const mat = emissive
+        ? new THREE.MeshBasicMaterial({ color: 0xffffff })
+        : new THREE.MeshLambertMaterial({ color: 0xffffff });
+      const mesh = new THREE.InstancedMesh(unitBoxGeo, mat, list.length);
+      mesh.castShadow = !emissive;
+      mesh.receiveShadow = !emissive;
+      const dummy = new THREE.Object3D();
+      for (let i = 0; i < list.length; i++) {
+        const it = list[i];
+        dummy.position.set(it.x, it.y, it.z);
+        dummy.scale.set(it.sx, it.sy, it.sz);
+        dummy.rotation.set(0, it.ry || 0, 0);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(i, dummy.matrix);
+        mesh.setColorAt(i, it.color);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      parent.add(mesh);
+      return mesh;
+    }
+
+    /* =========================================================================
+       5 HIGH-DETAIL SCULPTURAL 3D VOXEL DIORAMA BUILDERS
+       ========================================================================= */
+    function buildVoxelDiorama() {
+      clearGroup(voxelGroup);
+      clearGroup(detailGroup);
+      clearGroup(particleGroup);
+
+      particlesData = [];
+      beaconRig = null;
+      animatedFlags = [];
+      smokePuffs = [];
+      sailboatObj = null;
+      animatedVoxelMeshes = [];
+
+      state.qr = QREncoder.encode(state.text);
+      const N = state.qr.size;
+      const half = (N - 1) / 2;
+
+      const seasonCfg = SEASONS[state.season];
+      const swatch = seasonCfg.swatches[state.swatchIdx] || seasonCfg.swatches[0];
+
+      // Rich palette tones
+      const colPrimary = hexToColor(swatch.primary);
+      const colSecondary = hexToColor(swatch.secondary);
+      const colHighlight = shadeColor(colSecondary, 0.10);
+      const colDark = hexToColor(swatch.dark);
+      const colDeep = shadeColor(colDark, -0.08);
+      const colFinder = hexToColor(seasonCfg.finderMain);
+      const colFinderDark = hexToColor(seasonCfg.finderDark);
+      const colFinderLight = shadeColor(colFinder, 0.09);
+      const colWood = hexToColor(seasonCfg.wood);
+      const colWoodLight = hexToColor(seasonCfg.woodLight);
+      const colWoodDark = shadeColor(colWood, -0.09);
+      const colStone = hexToColor(seasonCfg.stone);
+      const colStoneLight = hexToColor(seasonCfg.stoneLight);
+      const colStoneDark = shadeColor(colStone, -0.11);
+      const colWater = hexToColor(seasonCfg.water);
+      const colWaterLight = shadeColor(colWater, 0.14);
+      const colTileA = hexToColor(seasonCfg.tileLight);
+      const colTileB = hexToColor(seasonCfg.tileAlt);
+      const colGold = hexToColor("#e8b931");
+      const colCream = hexToColor("#f7f1e6");
+      const colGlowWarm = hexToColor("#ffdf85");
+      const colGlowBright = hexToColor("#fff3bd");
+      const colIron = hexToColor("#2d3138");
+
+      // Layered Diorama Plinth (earth + stone trim + bright QR quiet zone)
+      const quietPad = 2;
+      const boardSize = N + quietPad * 2;
+
+      const earthPlinth = new THREE.Mesh(
+        new THREE.BoxGeometry(boardSize - 0.15, 1.35, boardSize - 0.15),
+        new THREE.MeshLambertMaterial({ color: shadeColor(colWood, 0.06, -0.15) })
+      );
+      earthPlinth.position.set(0, -1.05, 0);
+      earthPlinth.receiveShadow = true;
+      voxelGroup.add(earthPlinth);
+
+      const topBorder = new THREE.Mesh(
+        new THREE.BoxGeometry(boardSize, 0.36, boardSize),
+        new THREE.MeshLambertMaterial({ color: hexToColor("#faf7f2") })
+      );
+      topBorder.position.set(0, -0.20, 0);
+      topBorder.receiveShadow = true;
+      voxelGroup.add(topBorder);
+
+      // QR-strict instances (voxelGroup) & 3D architectural micro-details (detailGroup)
+      const qrInstances = [];
+      const detailInstances = [];
+      const glowInstances = [];
+
+      const addQR = (x, y, z, sx, sy, sz, color, isStructure = false) => {
+        qrInstances.push({ x, y, z, sx, sy, sz, color, isStructure });
+      };
+      const addDetail = (x, y, z, sx, sy, sz, color, ry = 0) => {
+        detailInstances.push({ x, y, z, sx, sy, sz, color, ry });
+      };
+      const addGlow = (x, y, z, sx, sy, sz, color = colGlowWarm) => {
+        glowInstances.push({ x, y, z, sx, sy, sz, color });
+      };
+
+      // Helper to stack discrete voxel cubes vertically (creates true layered voxel texture!)
+      const addVoxelStack = (x, z, yStart, yEnd, baseCol, topCol, width = 0.96) => {
+        const totalH = Math.max(0.4, yEnd - yStart);
+        const steps = Math.max(1, Math.min(4, Math.ceil(totalH / 1.45)));
+        const stepH = totalH / steps;
+        for (let s = 0; s < steps; s++) {
+          const frac = steps === 1 ? 1 : s / (steps - 1);
+          const col = baseCol.clone().lerp(topCol, frac);
+          const w = s === steps - 1 ? width : width * 0.95;
+          addQR(x, yStart + (s + 0.5) * stepH, z, w, stepH * 0.98, w, col, true);
+        }
+      };
+
+      /* -----------------------------------------------------------------------
+         PART A: QR-STRICT MODULE VOXELS (100% Scannable Top-Down Matrix)
+         ----------------------------------------------------------------------- */
+      for (let r = 0; r < N; r++) {
+        for (let c = 0; c < N; c++) {
+          const x = c - half;
+          const z = r - half;
+          const dark = state.qr.isDark(r, c);
+          const finder = state.qr.isFinder(r, c);
+          const h1 = hash2(r, c, 1);
+          const h2 = hash2(r, c, 2);
+          const h3 = hash2(r, c, 3);
+
+          const nx = x / (N * 0.5);
+          const nz = z / (N * 0.5);
+          const dist = Math.sqrt(nx * nx + nz * nz);
+          const cheb = Math.max(Math.abs(nx), Math.abs(nz));
+
+          if (!dark) {
+            // Subtle tactile plaza flagstones with tiny grout gaps & height nuance
+            const tileCol = ((r + c) % 2 === 0) ? colTileA : colTileB;
+            const tileH = 0.16 + (h1 * 0.06);
+            addQR(x, tileH * 0.5, z, 0.94, tileH, 0.94, tileCol, false);
+            continue;
+          }
+
+          // FINDER CORNERS (3 corners: TL, TR, BL)
+          if (finder) {
+            const inCore =
+              ((r >= 2 && r <= 4) || (r >= N - 5 && r <= N - 3)) &&
+              ((c >= 2 && c <= 4) || (c >= N - 5 && c <= N - 3));
+
+            if (state.shape === "tree") {
+              // Lush layered grass beds + blooming flower tufts
+              const h = 0.55 + h1 * 0.95;
+              addQR(x, h * 0.5, z, 0.96, h, 0.96, h1 > 0.45 ? colFinder : colFinderDark, true);
+              if (h2 > 0.58) {
+                addDetail(x + (h1 - 0.5) * 0.35, h + 0.35, z + (h3 - 0.5) * 0.35, 0.24, 0.65, 0.24, colFinderLight);
+              }
+              if (inCore && h2 > 0.68) {
+                addDetail(x, h + 0.25, z, 0.34, 0.28, 0.34, colSecondary);
+              }
+            } else if (state.shape === "pagoda") {
+              // Zen garden hedge borders + corner stone toro lanterns
+              if (inCore) {
+                addVoxelStack(x, z, 0, 2.1 + h1 * 0.5, colStoneDark, colStone, 0.92);
+              } else {
+                const h = 0.72 + h1 * 0.45;
+                addQR(x, h * 0.5, z, 0.96, h, 0.96, h1 > 0.5 ? colFinder : colFinderDark, true);
+              }
+            } else if (state.shape === "castle") {
+              // Corner Fortress Watchtowers!
+              if (inCore) {
+                const towerH = 6.2 + h1 * 0.6;
+                addVoxelStack(x, z, 0, towerH, colStoneDark, colDark, 0.96);
+              } else {
+                const crenel = (r + c) % 2 === 0 ? 0.95 : 0;
+                const wallH = 3.2 + crenel;
+                addVoxelStack(x, z, 0, wallH, colStoneDark, crenel > 0 ? colStoneLight : colStone, 0.96);
+              }
+            } else if (state.shape === "lighthouse") {
+              // Rocky harbor reef & tidepool boulders
+              const h = inCore ? 1.55 + h1 * 0.85 : 0.62 + h1 * 0.75;
+              addVoxelStack(x, z, 0, h, colStoneDark, h1 > 0.45 ? colStone : colFinderDark, 0.96);
+            } else if (state.shape === "cactus") {
+              // Layered red-rock sandstone outcrops & desert agave
+              const h = inCore ? 1.85 + h1 * 0.9 : 0.75 + h1 * 0.75;
+              addVoxelStack(x, z, 0, h, colWoodDark, h1 > 0.5 ? colFinder : colWoodLight, 0.96);
+            }
+            continue;
+          }
+
+          // INNER QR DATA MODULES (Sculpted per shape with multi-voxel stacking!)
+          if (state.shape === "tree") {
+            const canopyRadius = 0.78;
+            if (dist < canopyRadius) {
+              // Multi-tier organic canopy clusters hovering above the trunk
+              const dome = Math.sqrt(Math.max(0, 1 - (dist / canopyRadius) ** 2));
+              const wave = Math.sin(nx * 5.2) * Math.cos(nz * 5.2) * 1.1;
+              const baseY = 4.6 + (1 - dome) * 1.6 + h1 * 1.2;
+              const topY = baseY + 2.2 + dome * 5.8 + wave + h2 * 1.8;
+              const topLeaf = h3 < 0.35 ? colPrimary : (h3 < 0.74 ? colSecondary : colDark);
+              const underLeaf = shadeColor(topLeaf, -0.14);
+              addVoxelStack(x, z, baseY, topY, underLeaf, topLeaf, 1.0);
+
+              // Scattered sunlit blossom/leaf micro-voxels on top of canopy
+              if (h2 > 0.52) {
+                addDetail(x + (h1 - 0.5) * 0.3, topY + 0.25, z + (h3 - 0.5) * 0.3, 0.55, 0.45, 0.55, colHighlight);
+              }
+            } else {
+              // Fallen leaves/petals resting on the tiled plaza
+              const leafCol = h1 < 0.48 ? colPrimary : colSecondary;
+              addQR(x, 0.21, z, 0.94, 0.40, 0.94, leafCol, false);
+            }
+          } else if (state.shape === "pagoda") {
+            if (cheb < 0.15) {
+              addVoxelStack(x, z, 0, 13.8 + h1 * 1.2, colWoodDark, colDark, 0.94);
+            } else if (cheb < 0.34) {
+              const roofY = 10.6 + (0.34 - cheb) * 7.2;
+              addQR(x, 4.6, z, 0.78, 9.2, 0.78, colWood, true);
+              addQR(x, roofY, z, 1.0, 1.35, 1.0, h1 > 0.35 ? colPrimary : colDark, true);
+            } else if (cheb < 0.56) {
+              const isEave = cheb > 0.48;
+              const roofY = 7.0 + (0.56 - cheb) * 5.4 + (isEave ? 0.55 : 0);
+              addQR(x, 3.1, z, 0.76, 6.2, 0.76, colWoodLight, true);
+              addQR(x, roofY, z, 1.0, 1.3, 1.0, isEave ? colSecondary : colPrimary, true);
+            } else if (cheb < 0.78) {
+              const isEave = cheb > 0.70;
+              const roofY = 3.5 + (0.78 - cheb) * 4.5 + (isEave ? 0.5 : 0);
+              addQR(x, 1.4, z, 0.84, 2.8, 0.84, colStone, true);
+              addQR(x, roofY, z, 1.0, 1.3, 1.0, isEave ? colSecondary : colPrimary, true);
+            } else {
+              // Stepping stones & zen gravel rocks
+              addQR(x, 0.28, z, 0.94, 0.52, 0.94, h1 > 0.5 ? colStone : colDark, false);
+            }
+          } else if (state.shape === "castle") {
+            if (cheb < 0.28) {
+              // Central Royal Keep
+              const keepH = 10.2 + (0.28 - cheb) * 14.5 + h1 * 0.7;
+              addVoxelStack(x, z, 0, keepH * 0.82, colStoneDark, colStoneLight, 0.96);
+              addQR(x, keepH * 0.92, z, 1.0, keepH * 0.22, 1.0, h1 > 0.38 ? colPrimary : colDark, true);
+            } else if (cheb >= 0.56 && cheb <= 0.78) {
+              // Crenellated Stone Curtain Walls
+              const crenel = (r + c) % 2 === 0 ? 1.15 : 0;
+              const wallH = 4.5 + crenel;
+              addVoxelStack(x, z, 0, wallH, colStoneDark, crenel > 0 ? colPrimary : colStone, 0.98);
+            } else if (cheb < 0.56) {
+              // Inner bailey barracks & market stalls
+              const h = 1.6 + h1 * 1.5;
+              addVoxelStack(x, z, 0, h, colWoodDark, h1 > 0.5 ? colSecondary : colWoodLight, 0.94);
+            } else {
+              // Outer stone causeway & moat ripples
+              addQR(x, 0.25, z, 0.94, 0.46, 0.94, h1 > 0.48 ? colDark : colStone, false);
+            }
+          } else if (state.shape === "lighthouse") {
+            if (dist < 0.23) {
+              // Tall lighthouse core (topmost cap uses high-contrast primary/dark for QR)
+              const towerH = 13.0 + (0.23 - dist) * 11.0;
+              const bands = 5;
+              const bandH = towerH / bands;
+              for (let b = 0; b < bands; b++) {
+                const isStripe = b % 2 === 0 || b === bands - 1;
+                const col = isStripe ? colPrimary : colDark;
+                addQR(x, (b + 0.5) * bandH, z, 0.96, bandH * 0.98, 0.96, col, true);
+              }
+            } else if (dist < 0.56) {
+              // Stepped coastal headland cliff
+              const cliffH = 1.3 + (0.56 - dist) * 8.6 + h1 * 1.0;
+              const topC = cliffH > 3.4 ? colFinder : colStone;
+              addVoxelStack(x, z, 0, cliffH, colStoneDark, topC, 0.98);
+            } else {
+              // Deep coastal water & rocky swells
+              const waveH = 0.34 + h1 * 0.42;
+              addQR(x, waveH * 0.5, z, 0.95, waveH, 0.95, h1 > 0.5 ? colSecondary : colDark, false);
+            }
+          } else if (state.shape === "cactus") {
+            const inMainStem = Math.abs(nx) < 0.17 && Math.abs(nz) < 0.17;
+            const inLeftArm = nx <= -0.15 && nx >= -0.52 && Math.abs(nz) < 0.15;
+            const inRightArm = nx >= 0.15 && nx <= 0.50 && Math.abs(nz) < 0.15;
+            const inMesa1 = Math.hypot(nx + 0.54, nz + 0.48) < 0.21;
+            const inMesa2 = Math.hypot(nx - 0.52, nz - 0.48) < 0.20;
+
+            if (inMainStem) {
+              const h = 11.6 + (0.17 - Math.max(Math.abs(nx), Math.abs(nz))) * 14.0 + h1 * 0.8;
+              addVoxelStack(x, z, 0, h, colFinderDark, colFinder, 0.98);
+              if (h2 > 0.46) {
+                addQR(x, h + 0.48, z, 0.96, 0.92, 0.96, colPrimary, true);
+              }
+            } else if (inLeftArm) {
+              const isElbow = nx > -0.34;
+              const baseY = 4.2;
+              const h = isElbow ? 1.8 : 5.0 + h1 * 1.3;
+              addVoxelStack(x, z, baseY, baseY + h, colFinderDark, colFinder, 0.96);
+            } else if (inRightArm) {
+              const isElbow = nx < 0.32;
+              const baseY = 5.4;
+              const h = isElbow ? 1.8 : 4.6 + h1 * 1.3;
+              addVoxelStack(x, z, baseY, baseY + h, colFinderDark, colFinder, 0.96);
+            } else if (inMesa1 || inMesa2) {
+              // Terraced red-rock desert mesas
+              const h = 3.6 + h1 * 2.5;
+              addVoxelStack(x, z, 0, h, colDark, colPrimary, 0.96);
+            } else {
+              const h = 0.34 + h1 * 0.52;
+              addQR(x, h * 0.5, z, 0.95, h, 0.95, h1 > 0.5 ? colSecondary : colWoodLight, false);
+            }
+          }
+        }
+      }
+
+      /* -----------------------------------------------------------------------
+         PART B: HIGH-DETAIL 3D SCULPTURAL ARCHITECTURE & PROPS (detailGroup)
+         Fades/retracts smoothly to 0 in Top-Down QR mode so QR stays 100% pure!
+         ----------------------------------------------------------------------- */
+      const S = N / 25; // Scale factor relative to V2 (25x25) so details fit any URL length!
+
+      if (state.shape === "tree") {
+        // 1. Gnarled central trunk with flared roots gripping the stone plaza
+        for (let y = 0; y < 8; y++) {
+          const w = y === 0 ? 2.6 : (y === 1 ? 2.1 : (y < 5 ? 1.55 : 1.3));
+          const ox = Math.sin(y * 0.55) * 0.28;
+          const oz = Math.cos(y * 0.45) * 0.22;
+          addDetail(ox, y * 0.95 + 0.5, oz, w, 1.02, w, y % 2 === 0 ? colWood : colWoodDark);
+        }
+        // Spreading roots
+        const rootDirs = [[1.5, 0.3], [-1.5, -0.2], [0.2, 1.5], [-0.3, -1.5], [1.2, 1.1], [-1.1, 1.2]];
+        rootDirs.forEach(([rx, rz]) => {
+          addDetail(rx * 0.85, 0.42, rz * 0.85, 0.85, 0.72, 0.85, colWoodDark);
+          addDetail(rx * 1.45, 0.22, rz * 1.45, 0.65, 0.38, 0.65, colWood);
+        });
+        // 6 Spreading diagonal branches reaching into the canopy
+        const branches = [
+          [1, 0.2], [-1, 0.3], [0.2, 1], [-0.3, -1], [0.85, -0.8], [-0.8, -0.75]
+        ];
+        branches.forEach(([bx, bz], idx) => {
+          for (let step = 1; step <= 4; step++) {
+            const distB = step * 1.05 * S;
+            const yB = 5.4 + step * 0.95 + (idx % 2) * 0.4;
+            const thick = Math.max(0.42, 0.95 - step * 0.14);
+            addDetail(bx * distB, yB, bz * distB, thick, thick, thick, colWoodLight);
+          }
+        });
+        // Lush inner canopy crown clusters for rich silhouette depth
+        const crownPuffs = [
+          [0, 12.2, 0, 3.6], [2.4, 10.6, 1.2, 2.8], [-2.5, 10.4, -1.4, 2.9],
+          [1.6, 10.2, -2.2, 2.6], [-1.8, 10.8, 2.1, 2.7], [0, 13.6, 0.3, 2.4]
+        ];
+        crownPuffs.forEach(([px, py, pz, r], i) => {
+          const c = i % 3 === 0 ? colHighlight : (i % 3 === 1 ? colSecondary : colPrimary);
+          addDetail(px * S, py, pz * S, r * S, r * 0.68, r * S, c);
+        });
+        // Miniature wooden park bench beside the tree
+        const bx = 4.6 * S, bz = 4.2 * S;
+        addDetail(bx, 0.55, bz, 2.3, 0.22, 0.85, colWoodLight);
+        addDetail(bx, 1.05, bz - 0.35, 2.3, 0.55, 0.18, colWood);
+        addDetail(bx - 0.9, 0.28, bz, 0.24, 0.52, 0.72, colIron);
+        addDetail(bx + 0.9, 0.28, bz, 0.24, 0.52, 0.72, colIron);
+        // Stone garden lantern with warm glowing paper core
+        const lx = -4.6 * S, lz = 4.4 * S;
+        addDetail(lx, 0.4, lz, 0.9, 0.6, 0.9, colStoneDark);
+        addDetail(lx, 1.15, lz, 0.42, 1.0, 0.42, colStone);
+        addGlow(lx, 1.85, lz, 0.62, 0.58, 0.62, colGlowWarm);
+        addDetail(lx, 2.32, lz, 1.25, 0.28, 1.25, colStoneLight);
+        addDetail(lx, 2.58, lz, 0.55, 0.26, 0.55, colStone);
+
+      } else if (state.shape === "pagoda") {
+        // 2. Ornate 3-Tier Japanese Pagoda with upturned curved eaves, shoji glow & Torii gate
+        const tiers = [
+          { y: 0.2,  w: 11.4 * S, h: 3.1, roofW: 14.4 * S, roofY: 3.5 },
+          { y: 3.8,  w: 8.2 * S,  h: 2.9, roofW: 11.0 * S, roofY: 7.0 },
+          { y: 7.3,  w: 5.2 * S,  h: 2.7, roofW: 7.8 * S,  roofY: 10.3 }
+        ];
+        tiers.forEach((tier, tIdx) => {
+          // Vermilion wall core + cream plaster panel
+          addDetail(0, tier.y + tier.h * 0.5, 0, tier.w, tier.h, tier.w, colCream);
+          // 4 Corner vermilion pillars
+          const hw = tier.w * 0.5;
+          [[-hw, -hw], [hw, -hw], [-hw, hw], [hw, hw]].forEach(([px, pz]) => {
+            addDetail(px, tier.y + tier.h * 0.5, pz, 0.55, tier.h + 0.1, 0.55, colPrimary);
+          });
+          // Warm glowing shoji windows on all 4 facades
+          const winW = tier.w * 0.46;
+          addGlow(0, tier.y + tier.h * 0.52, hw + 0.04, winW, tier.h * 0.48, 0.12, colGlowWarm);
+          addGlow(0, tier.y + tier.h * 0.52, -hw - 0.04, winW, tier.h * 0.48, 0.12, colGlowWarm);
+          addGlow(hw + 0.04, tier.y + tier.h * 0.52, 0, 0.12, tier.h * 0.48, winW, colGlowWarm);
+          addGlow(-hw - 0.04, tier.y + tier.h * 0.52, 0, 0.12, tier.h * 0.48, winW, colGlowWarm);
+
+          // Stepped pagoda roof + upturned flying corner eaves!
+          addDetail(0, tier.roofY, 0, tier.roofW, 0.55, tier.roofW, colDark);
+          addDetail(0, tier.roofY + 0.52, 0, tier.roofW * 0.84, 0.52, tier.roofW * 0.84, colPrimary);
+          const er = tier.roofW * 0.5 + 0.25;
+          [[-er, -er], [er, -er], [-er, er], [er, er]].forEach(([ex, ez]) => {
+            addDetail(ex, tier.roofY + 0.42, ez, 1.05, 0.48, 1.05, colSecondary);
+            addDetail(ex * 1.06, tier.roofY + 0.82, ez * 1.06, 0.65, 0.36, 0.65, colGold);
+          });
+        });
+        // Golden Sorin Spire on top
+        addDetail(0, 12.2, 0, 2.2 * S, 1.1, 2.2 * S, colDark);
+        addDetail(0, 14.3, 0, 0.45, 3.6, 0.45, colGold);
+        addDetail(0, 13.6, 0, 1.1, 0.25, 1.1, colGold);
+        addDetail(0, 14.4, 0, 0.9, 0.25, 0.9, colGold);
+        addDetail(0, 15.2, 0, 0.7, 0.25, 0.7, colGold);
+        addGlow(0, 16.25, 0, 0.55, 0.55, 0.55, colGlowBright);
+
+        // Miniature Vermilion Torii Gate at front courtyard
+        const tz = 9.4 * S;
+        addDetail(-1.8 * S, 1.7, tz, 0.45, 3.2, 0.45, colPrimary);
+        addDetail(1.8 * S, 1.7, tz, 0.45, 3.2, 0.45, colPrimary);
+        addDetail(0, 2.6, tz, 4.4 * S, 0.35, 0.45, colPrimary);
+        addDetail(0, 3.35, tz, 5.4 * S, 0.45, 0.65, colDark);
+        addDetail(-2.7 * S, 3.6, tz, 0.7, 0.32, 0.65, colPrimary);
+        addDetail(2.7 * S, 3.6, tz, 0.7, 0.32, 0.65, colPrimary);
+
+      } else if (state.shape === "castle") {
+        // 3. Medieval Fortress: 4 Spired Watchtowers, Gatehouse, Drawbridge, Glowing Torches & Fluttering Flags
+        const twOff = half - 3;
+        const cornerTowers = [
+          [-twOff, -twOff], [twOff, -twOff], [-twOff, twOff], [twOff, twOff]
+        ];
+        cornerTowers.forEach(([tx, tz], idx) => {
+          // Pointed conical voxel roof on each watchtower
+          addDetail(tx, 7.1, tz, 3.4, 0.9, 3.4, colPrimary);
+          addDetail(tx, 8.0, tz, 2.5, 0.9, 2.5, colDark);
+          addDetail(tx, 8.9, tz, 1.6, 0.9, 1.6, colPrimary);
+          addDetail(tx, 9.7, tz, 0.8, 0.8, 0.8, colDark);
+          // Glowing arrow-slit windows
+          addGlow(tx, 4.8, tz + 1.55, 0.45, 0.95, 0.14, colGlowWarm);
+          addGlow(tx + 1.55, 4.8, tz, 0.14, 0.95, 0.45, colGlowWarm);
+          // Flagpole + animated fluttering banner!
+          addDetail(tx, 10.9, tz, 0.16, 2.2, 0.16, colIron);
+          const flagMesh = new THREE.Mesh(
+            new THREE.BoxGeometry(1.45, 0.68, 0.12),
+            new THREE.MeshLambertMaterial({ color: idx % 2 === 0 ? colSecondary : colGold })
+          );
+          flagMesh.position.set(tx + 0.72, 11.6, tz);
+          detailGroup.add(flagMesh);
+          animatedFlags.push({ mesh: flagMesh, baseX: tx + 0.72, phase: idx * 1.4 });
+        });
+
+        // Soaring Central Royal Keep + Twin Turrets + Royal Banner
+        addDetail(0, 6.0, 0, 5.8 * S, 11.4, 5.8 * S, colStone);
+        addDetail(0, 12.2, 0, 6.4 * S, 0.8, 6.4 * S, colStoneLight);
+        addDetail(0, 13.4, 0, 4.8 * S, 1.6, 4.8 * S, colPrimary);
+        addDetail(0, 14.8, 0, 3.1 * S, 1.4, 3.1 * S, colDark);
+        addDetail(0, 16.0, 0, 1.5 * S, 1.2, 1.5 * S, colPrimary);
+        // Glowing arched keep windows
+        addGlow(0, 8.2, 2.95 * S, 1.1, 1.5, 0.16, colGlowBright);
+        addGlow(2.95 * S, 8.2, 0, 0.16, 1.5, 1.1, colGlowBright);
+        addGlow(-2.95 * S, 8.2, 0, 0.16, 1.5, 1.1, colGlowBright);
+        addDetail(0, 17.6, 0, 0.18, 2.4, 0.18, colGold);
+        const royalFlag = new THREE.Mesh(
+          new THREE.BoxGeometry(1.9, 0.85, 0.14),
+          new THREE.MeshLambertMaterial({ color: colGold })
+        );
+        royalFlag.position.set(0.95, 18.4, 0);
+        detailGroup.add(royalFlag);
+        animatedFlags.push({ mesh: royalFlag, baseX: 0.95, phase: 0.3 });
+
+        // Grand Front Gatehouse + Wooden Drawbridge + Twin Gate Torches
+        const gz = 8.4 * S;
+        addDetail(0, 3.1, gz, 4.4 * S, 6.0, 2.2, colStoneLight);
+        addDetail(0, 1.6, gz + 0.95, 2.1 * S, 3.1, 0.4, colIron); // Dark portcullis arch
+        addDetail(0, 0.28, gz + 2.5, 2.4 * S, 0.24, 2.9, colWoodLight); // Wooden drawbridge
+        addGlow(-1.55 * S, 3.2, gz + 1.18, 0.38, 0.55, 0.38, colGlowBright);
+        addGlow(1.55 * S, 3.2, gz + 1.18, 0.38, 0.55, 0.38, colGlowBright);
+
+      } else if (state.shape === "lighthouse") {
+        // 4. Coastal Lighthouse: Striped Cylindrical Tower, Lantern Room, Rotating Dual Beams, Cottage, Dock & Sailboat!
+        const towerLevels = 12;
+        for (let i = 0; i < towerLevels; i++) {
+          const tFrac = i / towerLevels;
+          const r = (2.6 - tFrac * 0.95) * S;
+          const isRed = Math.floor(i / 2) % 2 === 0;
+          const col = isRed ? colPrimary : colCream;
+          // Octagonal-voxel cross layer (two overlapped boxes create crisp rounded voxel cylinder)
+          addDetail(0, 2.4 + i * 1.0, 0, r * 2, 1.02, r * 1.45, col);
+          addDetail(0, 2.4 + i * 1.0, 0, r * 1.45, 1.02, r * 2, col);
+        }
+        // Black iron wrap-around gallery deck & railings
+        const deckY = 14.5;
+        addDetail(0, deckY, 0, 4.2 * S, 0.45, 4.2 * S, colIron);
+        const railR = 1.95 * S;
+        addDetail(0, deckY + 0.55, railR, 4.1 * S, 0.2, 0.16, colIron);
+        addDetail(0, deckY + 0.55, -railR, 4.1 * S, 0.2, 0.16, colIron);
+        addDetail(railR, deckY + 0.55, 0, 0.16, 0.2, 4.1 * S, colIron);
+        addDetail(-railR, deckY + 0.55, 0, 0.16, 0.2, 4.1 * S, colIron);
+        // Glowing Glass Lantern Room & Domed Cap
+        addGlow(0, deckY + 1.25, 0, 2.2 * S, 1.55, 2.2 * S, colGlowBright);
+        addDetail(0, deckY + 2.35, 0, 2.8 * S, 0.55, 2.8 * S, colDark);
+        addDetail(0, deckY + 2.95, 0, 1.8 * S, 0.65, 1.8 * S, colPrimary);
+        addDetail(0, deckY + 3.65, 0, 0.32, 1.1, 0.32, colGold);
+
+        // Dual Rotating Volumetric Searchlight Beams!
+        beaconRig = new THREE.Group();
+        beaconRig.position.set(0, deckY + 1.25, 0);
+        const beamMat = new THREE.MeshBasicMaterial({
+          color: 0xfff0a6,
+          transparent: true,
+          opacity: 0.24,
+          side: THREE.DoubleSide,
+          depthWrite: false
+        });
+        const beam1 = new THREE.Mesh(beaconConeGeo, beamMat);
+        beam1.rotation.z = Math.PI / 2;
+        beam1.position.x = 6.8;
+        const beam2 = new THREE.Mesh(beaconConeGeo, beamMat.clone());
+        beam2.rotation.z = -Math.PI / 2;
+        beam2.position.x = -6.8;
+        beaconRig.add(beam1, beam2);
+        detailGroup.add(beaconRig);
+
+        // Cozy Keeper's Cottage with pitched roof, glowing window & animated chimney smoke!
+        const cx = 4.6 * S, cz = 2.6 * S;
+        addDetail(cx, 2.5, cz, 3.2 * S, 2.2, 2.6 * S, colCream);
+        addDetail(cx, 3.85, cz, 3.7 * S, 0.65, 3.1 * S, colPrimary);
+        addDetail(cx, 4.45, cz, 2.8 * S, 0.55, 2.2 * S, colDark);
+        addGlow(cx, 2.5, cz + 1.35 * S, 0.85, 0.85, 0.14, colGlowWarm);
+        addDetail(cx + 0.9 * S, 4.9, cz - 0.5 * S, 0.55, 1.3, 0.55, colStoneDark);
+        // Animated chimney smoke puffs
+        for (let p = 0; p < 4; p++) {
+          const puff = new THREE.Mesh(
+            new THREE.BoxGeometry(0.48, 0.48, 0.48),
+            new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.55 })
+          );
+          puff.position.set(cx + 0.9 * S, 5.7 + p * 0.9, cz - 0.5 * S);
+          detailGroup.add(puff);
+          smokePuffs.push({ mesh: puff, baseX: cx + 0.9 * S, baseY: 5.7, baseZ: cz - 0.5 * S, offset: p * 0.25 });
+        }
+
+        // Wooden harbor pier + tiny bobbing voxel sailboat!
+        addDetail(-6.8 * S, 0.55, 6.2 * S, 3.8 * S, 0.25, 1.4, colWoodLight);
+        addDetail(-8.3 * S, 0.35, 5.6 * S, 0.28, 0.85, 0.28, colWoodDark);
+        addDetail(-8.3 * S, 0.35, 6.8 * S, 0.28, 0.85, 0.28, colWoodDark);
+
+        sailboatObj = new THREE.Group();
+        sailboatObj.position.set(-7.6 * S, 0.55, -5.8 * S);
+        const hull = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.55, 1.1), new THREE.MeshLambertMaterial({ color: colWood }));
+        const mast = new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.4, 0.16), new THREE.MeshLambertMaterial({ color: colWoodDark }));
+        mast.position.set(0, 1.3, 0);
+        const sail = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.75, 1.45), new THREE.MeshLambertMaterial({ color: colCream }));
+        sail.position.set(0.12, 1.45, 0.35);
+        sailboatObj.add(hull, mast, sail);
+        detailGroup.add(sailboatObj);
+
+      } else if (state.shape === "cactus") {
+        // 5. Desert Cactus Oasis: Ribbed Giant Saguaro + Crown Blossoms + Canyon Arch + Turquoise Oasis & Palm!
+        // Central ribbed Saguaro column
+        addDetail(0, 6.2, 0, 2.5 * S, 12.2, 2.5 * S, colFinder);
+        addDetail(0, 6.2, 0, 2.85 * S, 11.4, 1.35 * S, colFinderDark); // Ribbing
+        addDetail(0, 6.2, 0, 1.35 * S, 11.4, 2.85 * S, colFinderDark);
+        addDetail(0, 12.5, 0, 1.9 * S, 0.9, 1.9 * S, colFinderLight);
+        // Vibrant blooming desert flower crown on top!
+        addDetail(0, 13.25, 0, 1.2, 0.65, 1.2, colPrimary);
+        addGlow(0, 13.65, 0, 0.65, 0.45, 0.65, colGlowBright);
+
+        // Curved Left Saguaro Arm + Bloom
+        addDetail(-2.4 * S, 5.2, 0, 2.8 * S, 1.65, 1.65 * S, colFinderDark);
+        addDetail(-3.6 * S, 7.6, 0, 1.7 * S, 5.2, 1.7 * S, colFinder);
+        addDetail(-3.6 * S, 10.4, 0, 0.95, 0.55, 0.95, colSecondary);
+
+        // Curved Right Saguaro Arm + Bloom
+        addDetail(2.3 * S, 6.4, 0, 2.6 * S, 1.6, 1.6 * S, colFinder);
+        addDetail(3.4 * S, 8.6, 0, 1.65 * S, 4.6, 1.65 * S, colFinderLight);
+        addDetail(3.4 * S, 11.1, 0, 0.95, 0.55, 0.95, colPrimary);
+
+        // Red-Rock Canyon Arch Mesa in back-left
+        const mx = -6.6 * S, mz = -6.2 * S;
+        addDetail(mx - 1.6, 2.1, mz, 1.5, 4.2, 2.2, colDark);
+        addDetail(mx + 1.6, 2.1, mz, 1.5, 4.2, 2.2, colPrimary);
+        addDetail(mx, 4.4, mz, 5.0, 1.25, 2.4, colSecondary);
+        addDetail(mx, 5.3, mz, 3.4, 0.85, 1.8, colPrimary);
+
+        // Sparkling Turquoise Desert Oasis Pool + Mini Palm Tree in front-right!
+        const ox = 5.8 * S, oz = 5.4 * S;
+        addDetail(ox, 0.24, oz, 4.4 * S, 0.22, 3.6 * S, colWater);
+        addDetail(ox + 0.3, 0.34, oz - 0.2, 2.8 * S, 0.14, 2.1 * S, colWaterLight);
+        // Curved voxel palm trunk beside the oasis
+        for (let p = 0; p < 6; p++) {
+          addDetail(ox + 1.9 * S - p * 0.18, 0.6 + p * 0.82, oz - 1.4 * S, 0.58, 0.85, 0.58, p % 2 === 0 ? colWood : colWoodLight);
+        }
+        const pTopX = ox + 1.0 * S, pTopY = 5.45, pTopZ = oz - 1.4 * S;
+        [[1.4, 0], [-1.4, 0], [0, 1.4], [0, -1.4]].forEach(([fx, fz]) => {
+          addDetail(pTopX + fx * 0.7, pTopY + 0.15, pTopZ + fz * 0.7, Math.abs(fx) ? 1.6 : 0.65, 0.28, Math.abs(fz) ? 1.6 : 0.65, colFinderLight);
+          addDetail(pTopX + fx * 1.45, pTopY - 0.2, pTopZ + fz * 1.45, 0.75, 0.25, 0.75, colFinder);
+        });
+        // Warm glowing desert camp lantern beside oasis
+        addDetail(ox - 1.8 * S, 0.45, oz + 1.5 * S, 0.65, 0.3, 0.65, colWoodDark);
+        addGlow(ox - 1.8 * S, 0.88, oz + 1.5 * S, 0.48, 0.52, 0.48, colGlowBright);
+      }
+
+      // Instantiate QR-strict layer
+      const qrMesh = createInstancedBatch(qrInstances, voxelGroup, false);
+      if (qrMesh) animatedVoxelMeshes.push({ mesh: qrMesh, items: qrInstances });
+
+      // Instantiate 3D detail & glowing emissive layers
+      createInstancedBatch(detailInstances, detailGroup, false);
+      createInstancedBatch(glowInstances, detailGroup, true);
+
+      // Ambient seasonal particles
+      buildParticles(N, seasonCfg);
+
+      state.buildAnim = 0;
+      updateCameraFrustum();
+    }
+
+    function buildParticles(N, seasonCfg) {
+      const count = seasonCfg.particleType === "rain" ? 46 : 38;
+      const pColor = hexToColor(seasonCfg.particleColor);
+      const isRain = seasonCfg.particleType === "rain";
+      const geo = isRain
+        ? new THREE.BoxGeometry(0.08, 1.5, 0.08)
+        : new THREE.BoxGeometry(0.32, 0.16, 0.32);
+
+      for (let i = 0; i < count; i++) {
+        const mat = new THREE.MeshBasicMaterial({
+          color: pColor,
+          transparent: true,
+          opacity: isRain ? 0.34 : 0.74
+        });
+        const m = new THREE.Mesh(geo, mat);
+        const span = N * 1.15;
+        m.position.set(
+          (Math.random() - 0.5) * span,
+          2 + Math.random() * 19,
+          (Math.random() - 0.5) * span
+        );
+        particleGroup.add(m);
+        particlesData.push({
+          mesh: m,
+          speed: isRain ? 0.24 + Math.random() * 0.14 : 0.03 + Math.random() * 0.035,
+          sway: Math.random() * Math.PI * 2,
+          swayAmp: isRain ? 0 : 0.035 + Math.random() * 0.03,
+          span
+        });
+      }
+    }
+
+    /* =========================================================================
+       6. CAMERA FRUSTUM & SMOOTH 3D <-> TOP-DOWN QR MORPH
+       ========================================================================= */
+    function updateCameraFrustum() {
+      const w = stageWrap.clientWidth || 500;
+      const h = stageWrap.clientHeight || 420;
+      renderer.setSize(w, h, false);
+
+      const N = state.qr ? state.qr.size : 25;
+      const aspect = w / h;
+
+      const isoHalfH = (N + 7.5) * 0.67;
+      const qrHalfH = (N + 5.2) * 0.54;
+      const t = easeInOutCubic(state.morphT);
+      const frustumHalfH = isoHalfH + (qrHalfH - isoHalfH) * t;
+
+      if (aspect >= 1) {
+        camera.left = -frustumHalfH * aspect;
+        camera.right = frustumHalfH * aspect;
+        camera.top = frustumHalfH;
+        camera.bottom = -frustumHalfH;
+      } else {
+        camera.left = -frustumHalfH;
+        camera.right = frustumHalfH;
+        camera.top = frustumHalfH / aspect;
+        camera.bottom = -frustumHalfH / aspect;
+      }
+      camera.updateProjectionMatrix();
+    }
+
+    function easeInOutCubic(x) {
+      return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+    }
+
+    function easeOutBack(x) {
+      const c1 = 1.4;
+      const c3 = c1 + 1;
+      return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+    }
+
+    /* =========================================================================
+       7. ANIMATION LOOP
+       ========================================================================= */
+    const clock = new THREE.Clock();
+    const dummyObj = new THREE.Object3D();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.getElapsedTime();
+
+      const prevMorph = state.morphT;
+      state.morphT += (state.targetMorphT - state.morphT) * Math.min(1, dt * 7.5);
+      if (Math.abs(state.targetMorphT - state.morphT) < 0.0008) {
+        state.morphT = state.targetMorphT;
+      }
+      if (Math.abs(state.morphT - prevMorph) > 0.0001) {
+        updateCameraFrustum();
+      }
+
+      state.dragYaw += (state.targetDragYaw - state.dragYaw) * Math.min(1, dt * 8);
+
+      const t = easeInOutCubic(state.morphT);
+
+      // Smoothly retract 3D architectural props during morph so Top-Down QR is 100% pure!
+      const detailVis = Math.max(0, 1 - t * 2.15);
+      detailGroup.visible = detailVis > 0.01;
+      if (detailGroup.visible) {
+        const buildS = state.buildAnim < 1 ? easeOutBack(state.buildAnim) : 1;
+        detailGroup.scale.set(1, Math.max(0.001, detailVis * buildS), 1);
+      }
+
+      const elev = 0.615 + (Math.PI / 2 - 0.0003 - 0.615) * t;
+      const azim = (Math.PI / 4 + state.dragYaw) * (1 - t);
+      const radius = 66;
+
+      const camY = Math.sin(elev) * radius;
+      const horiz = Math.cos(elev) * radius;
+      const camX = Math.sin(azim) * horiz;
+      const camZ = Math.cos(azim) * horiz;
+
+      const lookY = 3.2 * (1 - t);
+      camera.position.set(camX, camY + lookY, camZ);
+      camera.lookAt(0, lookY, 0);
+
+      // Lighting morph: sculpted shadows in 3D -> crisp flat contrast in QR mode
+      dirLight.intensity = 0.85 * (1 - t);
+      hemiLight.intensity = 0.78 * (1 - t);
+      rimLight.intensity = 0.28 * (1 - t);
+      qrAmbient.intensity = 1.04 * t;
+      renderer.shadowMap.enabled = t < 0.85;
+
+      // Pop-in build animation for QR-strict voxels
+      if (state.buildAnim < 1 && animatedVoxelMeshes.length > 0) {
+        state.buildAnim = Math.min(1, state.buildAnim + dt * 2.7);
+        const s = easeOutBack(state.buildAnim);
+        const entry = animatedVoxelMeshes[0];
+        const items = entry.items;
+        for (let i = 0; i < items.length; i++) {
+          const it = items[i];
+          const sy = it.isStructure ? Math.max(0.01, it.sy * s) : it.sy;
+          const py = it.isStructure ? it.y * s : it.y;
+          dummyObj.position.set(it.x, py, it.z);
+          dummyObj.scale.set(it.sx, sy, it.sz);
+          dummyObj.rotation.set(0, 0, 0);
+          dummyObj.updateMatrix();
+          entry.mesh.setMatrixAt(i, dummyObj.matrix);
+        }
+        entry.mesh.instanceMatrix.needsUpdate = true;
+      }
+
+      // Gentle idle float in 3D mode
+      dioramaRoot.position.y = Math.sin(elapsed * 1.35) * 0.16 * (1 - t);
+
+      // Living micro-animations inside 3D detail layer!
+      if (beaconRig && detailGroup.visible) {
+        beaconRig.rotation.y = elapsed * 1.15;
+      }
+      if (animatedFlags.length > 0 && detailGroup.visible) {
+        for (let i = 0; i < animatedFlags.length; i++) {
+          const f = animatedFlags[i];
+          f.mesh.rotation.y = Math.sin(elapsed * 4.2 + f.phase) * 0.28;
+        }
+      }
+      if (smokePuffs.length > 0 && detailGroup.visible) {
+        for (let i = 0; i < smokePuffs.length; i++) {
+          const sp = smokePuffs[i];
+          const cyc = (elapsed * 0.35 + sp.offset) % 1;
+          sp.mesh.position.y = sp.baseY + cyc * 3.4;
+          sp.mesh.position.x = sp.baseX + Math.sin(elapsed * 2 + sp.offset * 6) * 0.35 * cyc;
+          const sc = 0.55 + cyc * 0.9;
+          sp.mesh.scale.set(sc, sc, sc);
+          sp.mesh.material.opacity = (1 - cyc) * 0.52 * detailVis;
+        }
+      }
+      if (sailboatObj && detailGroup.visible) {
+        sailboatObj.position.y = 0.55 + Math.sin(elapsed * 2.2) * 0.14;
+        sailboatObj.rotation.z = Math.sin(elapsed * 1.8) * 0.08;
+        sailboatObj.rotation.y = Math.sin(elapsed * 0.5) * 0.18 + 0.45;
+      }
+
+      // Ambient particles
+      particleGroup.visible = t < 0.75;
+      if (particleGroup.visible) {
+        const pAlpha = 1 - t * 1.3;
+        for (let i = 0; i < particlesData.length; i++) {
+          const p = particlesData[i];
+          p.mesh.position.y -= p.speed;
+          if (p.swayAmp > 0) {
+            p.mesh.position.x += Math.sin(elapsed * 1.6 + p.sway) * p.swayAmp;
+            p.mesh.rotation.x += 0.02;
+            p.mesh.rotation.y += 0.03;
+          }
+          if (p.mesh.position.y < 0.3) {
+            p.mesh.position.y = 18 + Math.random() * 5;
+            p.mesh.position.x = (Math.random() - 0.5) * p.span;
+            p.mesh.position.z = (Math.random() - 0.5) * p.span;
+          }
+          p.mesh.material.opacity = Math.max(0, (SEASONS[state.season].particleType === "rain" ? 0.34 : 0.74) * pAlpha);
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    /* =========================================================================
+       8. UI BINDINGS & INTERACTIVITY
+       ========================================================================= */
+    const shapeBar = document.getElementById("shape-bar");
+    const seasonGroup = document.getElementById("season-group");
+    const swatchRow = document.getElementById("swatch-row");
+    const qrInput = document.getElementById("qr-input");
+    const togglePill = document.getElementById("toggle-pill");
+    const toggleLabel = document.getElementById("toggle-label");
+    const exportBtn = document.getElementById("export-btn");
+    const soundBtn = document.getElementById("sound-btn");
+    const soundIconOff = document.getElementById("sound-icon-off");
+    const soundIconOn = document.getElementById("sound-icon-on");
+    const toastEl = document.getElementById("toast");
+
+    let toastTimer = null;
+    function showToast(msg) {
+      toastEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2200);
+    }
+
+    function applyThemeCSS() {
+      const seasonCfg = SEASONS[state.season];
+      const swatch = seasonCfg.swatches[state.swatchIdx] || seasonCfg.swatches[0];
+      document.documentElement.style.setProperty("--bg-page", swatch.bg || seasonCfg.bg);
+      document.documentElement.style.setProperty("--accent", swatch.primary);
+      document.documentElement.style.setProperty("--accent-soft", seasonCfg.accentSoft);
+    }
+
+    function updateToggleText() {
+      const shapeWord = SHAPES[state.shape].label;
+      toggleLabel.textContent = state.isQRMode
+        ? `Tap to see the ${shapeWord}`
+        : `Tap the ${shapeWord} to see QR code`;
+    }
+
+    function renderSwatches() {
+      const swatches = SEASONS[state.season].swatches;
+      swatchRow.innerHTML = "";
+      swatches.forEach((sw, idx) => {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "swatch-btn" + (idx === state.swatchIdx ? " active" : "");
+        btn.style.backgroundColor = sw.primary;
+        btn.title = sw.name;
+        btn.setAttribute("aria-label", `${sw.name} color palette`);
+        btn.addEventListener("click", () => {
+          state.swatchIdx = idx;
+          SoundFX.click();
+          applyThemeCSS();
+          renderSwatches();
+          buildVoxelDiorama();
+        });
+        swatchRow.appendChild(btn);
+      });
+    }
+
+    function toggleQRMode() {
+      state.isQRMode = !state.isQRMode;
+      state.targetMorphT = state.isQRMode ? 1 : 0;
+      if (state.isQRMode) state.targetDragYaw = 0;
+      SoundFX.morph(state.isQRMode);
+      updateToggleText();
+    }
+
+    shapeBar.addEventListener("click", (e) => {
+      const btn = e.target.closest(".shape-btn");
+      if (!btn) return;
+      const nextShape = btn.dataset.shape;
+      if (!nextShape || nextShape === state.shape) return;
+      state.shape = nextShape;
+      shapeBar.querySelectorAll(".shape-btn").forEach((b) => {
+        const active = b.dataset.shape === nextShape;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-pressed", String(active));
+      });
+      SoundFX.click();
+      updateToggleText();
+      buildVoxelDiorama();
+    });
+
+    seasonGroup.addEventListener("click", (e) => {
+      const btn = e.target.closest(".season-btn");
+      if (!btn) return;
+      const nextSeason = btn.dataset.season;
+      if (!nextSeason || nextSeason === state.season) return;
+      state.season = nextSeason;
+      state.swatchIdx = 0;
+      seasonGroup.querySelectorAll(".season-btn").forEach((b) => {
+        b.classList.toggle("active", b.dataset.season === nextSeason);
+      });
+      SoundFX.click();
+      applyThemeCSS();
+      renderSwatches();
+      buildVoxelDiorama();
+    });
+
+    let inputTimer = null;
+    qrInput.addEventListener("input", () => {
+      clearTimeout(inputTimer);
+      inputTimer = setTimeout(() => {
+        const val = qrInput.value.trim();
+        state.text = val || "https://gemini.google.com";
+        buildVoxelDiorama();
+      }, 180);
+    });
+
+    togglePill.addEventListener("click", (e) => {
+      e.stopPropagation();
+      toggleQRMode();
+    });
+
+    let pointerDown = false;
+    let pointerMoved = false;
+    let startX = 0;
+    let startYaw = 0;
+
+    canvas.addEventListener("pointerdown", (e) => {
+      pointerDown = true;
+      pointerMoved = false;
+      startX = e.clientX;
+      startYaw = state.targetDragYaw;
+      canvas.setPointerCapture(e.pointerId);
+    });
+
+    canvas.addEventListener("pointermove", (e) => {
+      if (!pointerDown || state.isQRMode) return;
+      const dx = e.clientX - startX;
+      if (Math.abs(dx) > 6) pointerMoved = true;
+      if (pointerMoved) {
+        state.targetDragYaw = Math.max(-0.85, Math.min(0.85, startYaw - dx * 0.006));
+      }
+    });
+
+    canvas.addEventListener("pointerup", (e) => {
+      if (!pointerDown) return;
+      pointerDown = false;
+      if (canvas.hasPointerCapture(e.pointerId)) {
+        canvas.releasePointerCapture(e.pointerId);
+      }
+      if (!pointerMoved) {
+        toggleQRMode();
+      }
+    });
+
+    soundBtn.addEventListener("click", () => {
+      const on = SoundFX.toggle();
+      soundBtn.classList.toggle("active", on);
+      soundBtn.setAttribute("aria-pressed", String(on));
+      soundIconOff.style.display = on ? "none" : "block";
+      soundIconOn.style.display = on ? "block" : "none";
+      showToast(on ? "Sound effects on" : "Sound effects muted");
+    });
+
+    exportBtn.addEventListener("click", () => {
+      SoundFX.click();
+      const outCanvas = document.createElement("canvas");
+      outCanvas.width = canvas.width;
+      outCanvas.height = canvas.height;
+      const ctx2d = outCanvas.getContext("2d");
+      const bgHex = getComputedStyle(document.documentElement).getPropertyValue("--bg-page").trim() || "#f6f2eb";
+      ctx2d.fillStyle = bgHex;
+      ctx2d.fillRect(0, 0, outCanvas.width, outCanvas.height);
+      renderer.render(scene, camera);
+      ctx2d.drawImage(canvas, 0, 0);
+
+      const link = document.createElement("a");
+      const modeTag = state.isQRMode ? "qr" : "3d";
+      link.download = `voxel-${state.shape}-${state.season}-${modeTag}.png`;
+      link.href = outCanvas.toDataURL("image/png");
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      showToast(state.isQRMode ? "Downloaded scannable QR PNG" : `Downloaded 3D ${SHAPES[state.shape].name} PNG`);
+    });
+
+    window.addEventListener("keydown", (e) => {
+      if (document.activeElement === qrInput) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        toggleQRMode();
+      }
+    });
+
+    window.addEventListener("resize", updateCameraFrustum);
+
+    /* =========================================================================
+       9. LOCKED EMBED MODE & IFRAME GENERATOR
+       ========================================================================= */
+    const embedBtn = document.getElementById("embed-btn");
+    const embedBackdrop = document.getElementById("embed-modal-backdrop");
+    const embedClose = document.getElementById("embed-modal-close");
+    const embedTabs = document.querySelectorAll(".embed-tab");
+    const hostedUrlField = document.getElementById("hosted-url-field");
+    const embedBaseUrl = document.getElementById("embed-base-url");
+    const embedWidth = document.getElementById("embed-width");
+    const embedHeight = document.getElementById("embed-height");
+    const embedTransparent = document.getElementById("embed-transparent");
+    const embedCodeBox = document.getElementById("embed-code-box");
+    const copyIframeBtn = document.getElementById("copy-iframe-btn");
+    const copyLinkBtn = document.getElementById("copy-link-btn");
+    const previewEmbedBtn = document.getElementById("preview-embed-btn");
+    const exitPreviewBtn = document.getElementById("exit-preview-btn");
+
+    let activeEmbedTab = "standalone";
+
+    function getDefaultBaseUrl() {
+      try {
+        if (window.location.protocol === "http:" || window.location.protocol === "https:") {
+          const clean = window.location.origin + window.location.pathname;
+          if (!clean.includes("about:") && !clean.includes("srcdoc")) return clean;
+        }
+      } catch (e) {}
+      return "https://your-site.netlify.app/index.html";
+    }
+
+    function buildLockedQueryUrl() {
+      const base = (embedBaseUrl.value.trim() || getDefaultBaseUrl()).split("?")[0];
+      const params = new URLSearchParams();
+      params.set("shape", state.shape);
+      params.set("season", state.season);
+      params.set("color", String(state.swatchIdx));
+      params.set("url", state.text);
+      params.set("embed", "1");
+      if (embedTransparent.checked) params.set("bg", "transparent");
+      return `${base}?${params.toString()}`;
+    }
+
+    function escapeHtmlAttr(str) {
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    function buildStandaloneSrcdocHtml() {
+      const cfg = {
+        shape: state.shape,
+        season: state.season,
+        color: state.swatchIdx,
+        url: state.text,
+        embed: true,
+        transparent: embedTransparent.checked
+      };
+      // Clone clean document HTML without active modal/preview classes
+      const docClone = document.documentElement.cloneNode(true);
+      const bodyClone = docClone.querySelector("body");
+      if (bodyClone) {
+        bodyClone.classList.remove("embed-mode", "embed-transparent", "preview-embed-active");
+      }
+      const backdropClone = docClone.querySelector("#embed-modal-backdrop");
+      if (backdropClone) backdropClone.classList.remove("open");
+
+      const cfgScript = document.createElement("script");
+      cfgScript.textContent = "window.__LOCKED_CONFIG__=" + JSON.stringify(cfg) + ";";
+      const headClone = docClone.querySelector("head");
+      if (headClone) headClone.insertBefore(cfgScript, headClone.firstChild);
+      return "<!DOCTYPE html>" + docClone.outerHTML;
+    }
+
+    function updateEmbedCode() {
+      const w = (embedWidth.value.trim() || "420").replace(/[^0-9%a-zA-Z]/g, "") || "420";
+      const h = (embedHeight.value.trim() || "460").replace(/[^0-9%a-zA-Z]/g, "") || "460";
+      const radiusStyle = embedTransparent.checked
+        ? "border:0;background:transparent;"
+        : "border:0;border-radius:16px;overflow:hidden;";
+
+      if (activeEmbedTab === "hosted") {
+        const src = buildLockedQueryUrl();
+        embedCodeBox.value = `<iframe src="${src}" width="${w}" height="${h}" style="${radiusStyle}" loading="lazy" title="Interactive 3D Voxel QR"></iframe>`;
+      } else {
+        const docHtml = buildStandaloneSrcdocHtml();
+        embedCodeBox.value = `<iframe srcdoc="${escapeHtmlAttr(docHtml)}" width="${w}" height="${h}" style="${radiusStyle}" loading="lazy" title="Interactive 3D Voxel QR"></iframe>`;
+      }
+    }
+
+    function copyTextToClipboard(text, successMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast(successMsg)).catch(() => fallbackCopy(text, successMsg));
+      } else {
+        fallbackCopy(text, successMsg);
+      }
+    }
+
+    function fallbackCopy(text, successMsg) {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+        showToast(successMsg);
+      } catch (e) {
+        showToast("Select & copy the code manually");
+      }
+      document.body.removeChild(ta);
+    }
+
+    function openEmbedModal() {
+      if (!embedBaseUrl.value.trim()) embedBaseUrl.value = getDefaultBaseUrl();
+      updateEmbedCode();
+      embedBackdrop.classList.add("open");
+      SoundFX.click();
+    }
+
+    function closeEmbedModal() {
+      embedBackdrop.classList.remove("open");
+    }
+
+    embedBtn.addEventListener("click", openEmbedModal);
+    embedClose.addEventListener("click", closeEmbedModal);
+    embedBackdrop.addEventListener("click", (e) => {
+      if (e.target === embedBackdrop) closeEmbedModal();
+    });
+
+    embedTabs.forEach((tab) => {
+      tab.addEventListener("click", () => {
+        activeEmbedTab = tab.dataset.embedTab;
+        embedTabs.forEach((t) => {
+          const active = t.dataset.embedTab === activeEmbedTab;
+          t.classList.toggle("active", active);
+          t.setAttribute("aria-selected", String(active));
+        });
+        const isHosted = activeEmbedTab === "hosted";
+        hostedUrlField.style.display = isHosted ? "flex" : "none";
+        copyLinkBtn.style.display = isHosted ? "inline-flex" : "none";
+        SoundFX.click();
+        updateEmbedCode();
+      });
+    });
+
+    [embedBaseUrl, embedWidth, embedHeight, embedTransparent].forEach((el) => {
+      el.addEventListener("input", updateEmbedCode);
+      el.addEventListener("change", updateEmbedCode);
+    });
+
+    copyIframeBtn.addEventListener("click", () => {
+      SoundFX.click();
+      updateEmbedCode();
+      copyTextToClipboard(embedCodeBox.value, "Copied <iframe> code!");
+    });
+
+    copyLinkBtn.addEventListener("click", () => {
+      SoundFX.click();
+      copyTextToClipboard(buildLockedQueryUrl(), "Copied locked share link!");
+    });
+
+    previewEmbedBtn.addEventListener("click", () => {
+      SoundFX.click();
+      closeEmbedModal();
+      document.body.classList.add("embed-mode", "preview-embed-active");
+      if (embedTransparent.checked) document.body.classList.add("embed-transparent");
+      updateCameraFrustum();
+    });
+
+    exitPreviewBtn.addEventListener("click", () => {
+      SoundFX.click();
+      document.body.classList.remove("embed-mode", "embed-transparent", "preview-embed-active");
+      updateCameraFrustum();
+    });
+
+    // Apply Locked Config (from srcdoc or URL query params) on startup
+    function applyStartupConfig() {
+      const cfg = window.__LOCKED_CONFIG__ || null;
+      const params = new URLSearchParams(window.location.search);
+
+      const pShape = (cfg && cfg.shape) || params.get("shape");
+      const pSeason = (cfg && cfg.season) || params.get("season");
+      const pColor = (cfg && cfg.color !== undefined) ? cfg.color : params.get("color");
+      const pUrl = (cfg && cfg.url) || params.get("url");
+      const isEmbed = Boolean((cfg && cfg.embed) || params.get("embed") === "1" || params.get("lock") === "1");
+      const isTrans = Boolean((cfg && cfg.transparent) || params.get("bg") === "transparent");
+
+      if (pShape && SHAPES[pShape]) {
+        state.shape = pShape;
+        shapeBar.querySelectorAll(".shape-btn").forEach((b) => {
+          const active = b.dataset.shape === pShape;
+          b.classList.toggle("active", active);
+          b.setAttribute("aria-pressed", String(active));
+        });
+      }
+      if (pSeason && SEASONS[pSeason]) {
+        state.season = pSeason;
+        seasonGroup.querySelectorAll(".season-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.season === pSeason);
+        });
+      }
+      if (pColor !== null && pColor !== "") {
+        const idx = parseInt(pColor, 10);
+        if (!Number.isNaN(idx) && idx >= 0 && idx < SEASONS[state.season].swatches.length) {
+          state.swatchIdx = idx;
+        }
+      }
+      if (pUrl) {
+        state.text = pUrl;
+        qrInput.value = pUrl;
+      }
+      if (isEmbed) {
+        document.body.classList.add("embed-mode");
+        if (isTrans) document.body.classList.add("embed-transparent");
+      }
+    }
+
+    // Initialize
+    applyStartupConfig();
+    applyThemeCSS();
+    renderSwatches();
+    updateToggleText();
+    buildVoxelDiorama();
+    animate();
+  </script>
+</body>
+</html>
